@@ -1615,6 +1615,7 @@ body{
  * v16.2.2 → v16.2.3：源质温泉结算不再发源质（纯休闲排名）
  * v16.2.3 → v16.2.4：宠物品质倍率改"加成值"语义（N/R/SR/SSR/UR/GOD = 0.25/0.5/1/3/10/50；petMult = 1 + q.mult × 形态倍率）
  * v16.2.4 → v16.2.5：钻石收益不再受词条倍率影响（只受骰子倍率 + 宠物 gem 加成）
+ * v16.2.5 → v16.2.6：新增 5 个礼包码（HELLOSYM / LEVELCLEAR / VOIDPOWER / SMM666 / LEVELCLEAR2）
  * v15.7.0 → v15.8.0：支线 0 —— 删「临时词条」槽（战斗移除 affixMult 层）；战备页改 hub（6 tab：战备/图鉴/战绩/商店/背包/任务）；图鉴（玩法/技能/怪物）；战绩历史（最近 20 局）；商店/背包/任务占位
  */
 
@@ -1692,7 +1693,7 @@ body{
 .cc-notice a:hover{color:#9fc4ff}
 
 body::after{
-  content: "v16.2.5";
+  content: "v16.2.6";
   position: fixed;
   left: 8px;
   top: 8px;
@@ -9577,6 +9578,102 @@ function renderSetPage(){
       updateHUD();
       renderRebPage();
       markDirty(); saveGame();
+      return;
+    }
+
+    if(code === 'HELLOSYM'){
+      if(state.specialCodes && state.specialCodes.HELLOSYM){
+        msg.textContent = '该礼包码已兑换过';
+        msg.style.color = '#8b98ad';
+        beep(400, .1, 'sine', .04);
+        return;
+      }
+      if(!state.specialCodes) state.specialCodes = {};
+      state.specialCodes.HELLOSYM = true;
+
+      state.rebirths += 3;
+
+      msg.textContent = '✅ 兑换成功！普通重生 +3';
+      msg.style.color = '#8ff0c4';
+      inp.value = '';
+      beep(1100, .2, 'sine', .06);
+      setTimeout(() => beep(1500, .3, 'sine', .05), 120);
+      burst('#ffd86b', 60);
+      buildNav();
+      updateHUD();
+      renderRebPage();
+      markDirty(); saveGame();
+      return;
+    }
+
+    if(code === 'LEVELCLEAR'){
+      if(state.specialCodes && state.specialCodes.LEVELCLEAR){
+        msg.textContent = '该礼包码已兑换过';
+        msg.style.color = '#8b98ad';
+        beep(400, .1, 'sine', .04);
+        return;
+      }
+      if(!state.specialCodes) state.specialCodes = {};
+      state.specialCodes.LEVELCLEAR = true;
+
+      state.transcends += 1;
+
+      msg.textContent = '✅ 兑换成功！超级重生 +1';
+      msg.style.color = '#8ff0c4';
+      inp.value = '';
+      beep(1100, .2, 'sine', .06);
+      setTimeout(() => beep(1500, .3, 'sine', .05), 120);
+      burst('#ffd86b', 60);
+      buildNav();
+      updateHUD();
+      renderRebPage();
+      markDirty(); saveGame();
+      return;
+    }
+
+    if(code === 'VOIDPOWER'){
+      if(state.specialCodes && state.specialCodes.VOIDPOWER){
+        msg.textContent = '该礼包码已兑换过';
+        msg.style.color = '#8b98ad';
+        beep(400, .1, 'sine', .04);
+        return;
+      }
+      if(!state.specialCodes) state.specialCodes = {};
+      state.specialCodes.VOIDPOWER = true;
+
+      state.trueRebirths += 1;
+
+      msg.textContent = '✅ 兑换成功！真重生 +1';
+      msg.style.color = '#8ff0c4';
+      inp.value = '';
+      beep(1100, .2, 'sine', .06);
+      setTimeout(() => beep(1500, .3, 'sine', .05), 120);
+      burst('#ffd86b', 60);
+      buildNav();
+      updateHUD();
+      renderRebPage();
+      markDirty(); saveGame();
+      return;
+    }
+
+    /* 占位码：能识别但不写 specialCodes（不消耗），以后补奖励还能兑 */
+    if(code === 'SMM666'){
+      msg.textContent = '⏳ 奖励待定 · 敬请期待';
+      msg.style.color = '#ffd86b';
+      inp.value = '';
+      beep(1100, .2, 'sine', .06);
+      setTimeout(() => beep(1500, .3, 'sine', .05), 120);
+      burst('#ffd86b', 60);
+      return;
+    }
+
+    if(code === 'LEVELCLEAR2'){
+      msg.textContent = '⏳ 奖励待定 · 敬请期待';
+      msg.style.color = '#ffd86b';
+      inp.value = '';
+      beep(1100, .2, 'sine', .06);
+      setTimeout(() => beep(1500, .3, 'sine', .05), 120);
+      burst('#ffd86b', 60);
       return;
     }
 
