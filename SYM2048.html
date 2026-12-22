@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<title>沙杨马 2048 · SYM2048</title>
+<style>
+/* ══════════════════════════════════════════════════════════════════
+   沙杨马 2048 · SYM2048 · v1.0.0
+   视觉沿用沙杨马RNG 系列：深蓝紫渐变 + 光晕 + 霓虹发光 + 圆角卡片
+   稀有度名称与颜色照抄 SYMRNG.html 的 RARITIES
+   ══════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#070b14;
+  --glow1:#1c2a55;
+  --glow2:#3a1450;
+  --panel:rgba(16,23,44,.86);
+  --line:rgba(255,255,255,.08);
+  --text:#e8eefc;
+  --muted:#8b98ad;
+  --gold:#ffc93c;
+  --gem:#2ee6ff;
+  --ok:#8ff0c4;
+  --bad:#ff8a8a;
+  --r:16px;
+  --font:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;min-height:100%;}
+body{
+  font-family:var(--font);
+  color:var(--text);
+  background:
+    radial-gradient(1100px 700px at 18% -10%, rgba(28,42,85,.95) 0%, rgba(28,42,85,0) 62%),
+    radial-gradient(900px 700px at 92% 8%, rgba(58,20,80,.72) 0%, rgba(58,20,80,0) 60%),
+    radial-gradient(700px 600px at 50% 110%, rgba(20,70,90,.35) 0%, rgba(20,70,90,0) 60%),
+    var(--bg);
+  background-attachment:fixed;
+  min-height:100dvh;
+  overflow-x:hidden;
+  -webkit-user-select:none;user-select:none;
+}
+/* 背景星点 / 气泡（纯 CSS，不引图片） */
+.bg-dots{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.55;}
+.bg-dots i{position:absolute;width:3px;height:3px;border-radius:50%;
+  background:rgba(180,210,255,.55);box-shadow:0 0 8px rgba(120,180,255,.7);
+  animation:floatUp linear infinite;}
+@keyframes floatUp{
+  from{transform:translateY(0) scale(1);opacity:0;}
+  12%{opacity:.8;}
+  to{transform:translateY(-110vh) scale(.6);opacity:0;}
+}
+.wrap{position:relative;z-index:1;max-width:520px;margin:0 auto;
+  padding:18px 14px calc(22px + env(safe-area-inset-bottom,0px));}
+
+/* ── 头部 ── */
+header{text-align:center;margin-bottom:14px;}
+.brand-emoji{font-size:38px;line-height:1;display:block;
+  filter:drop-shadow(0 0 14px rgba(255,201,60,.55));margin-bottom:4px;}
+h1{font-size:clamp(22px,7vw,30px);font-weight:900;letter-spacing:.06em;margin:0 0 4px;
+  background:linear-gradient(90deg,#ffd86b,#ff8a8a,#c8a8ff,#2ee6ff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.sub{font-size:11.5px;color:var(--muted);font-weight:800;letter-spacing:.08em;}
+
+/* ── 分数栏 ── */
+.scorebar{display:flex;gap:10px;margin-bottom:10px;}
+.score-box{flex:1;border-radius:14px;padding:9px 12px;text-align:center;
+  background:var(--panel);border:1px solid var(--line);
+  box-shadow:0 10px 30px -20px #000, inset 0 1px 0 rgba(255,255,255,.05);}
+.score-box .lb{font-size:10px;font-weight:900;color:var(--muted);letter-spacing:.12em;}
+.score-box .vl{font-size:22px;font-weight:900;line-height:1.25;
+  font-variant-numeric:tabular-nums;color:var(--gold);}
+.score-box.best .vl{color:var(--gem);}
+.score-box .vl.bump{animation:scoreBump .32s ease-out;}
+@keyframes scoreBump{0%{transform:scale(1);}45%{transform:scale(1.22);filter:brightness(1.4);}100%{transform:scale(1);}}
+.newrec{font-size:10.5px;font-weight:900;color:var(--gold);min-height:14px;text-align:center;
+  margin:-4px 0 8px;opacity:0;transition:opacity .25s;}
+.newrec.on{opacity:1;}
+
+/* ── 工具条 ── */
+.toolbar{display:flex;gap:8px;margin-bottom:12px;}
+.btn{flex:1;padding:11px 8px;border-radius:12px;border:none;cursor:pointer;
+  font-family:inherit;font-size:12.5px;font-weight:900;letter-spacing:.04em;
+  color:#fff;background:linear-gradient(180deg,#4a86ff,#1d3fd0);
+  box-shadow:0 8px 22px -12px rgba(74,134,255,.9);transition:.14s;}
+.btn:hover{filter:brightness(1.14);}
+.btn:active{transform:scale(.96);}
+.btn.ghost{background:rgba(255,255,255,.08);color:#c8d4ea;
+  border:1px solid var(--line);box-shadow:none;}
+.btn.gold{background:linear-gradient(180deg,#ffc93c,#c98a00);color:#241700;}
+
+/* ── 棋盘 ── */
+.board-shell{position:relative;border-radius:var(--r);padding:10px;
+  background:linear-gradient(165deg,rgba(21,31,60,.96),rgba(10,16,36,.96));
+  border:1px solid rgba(120,160,255,.28);
+  box-shadow:0 30px 80px -40px #000, 0 0 50px -26px rgba(80,140,255,.5),
+    inset 0 1px 0 rgba(255,255,255,.06);}
+.board{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);
+  gap:8px;aspect-ratio:1/1;width:100%;
+  touch-action:none;overscroll-behavior:none;}
+.cell{border-radius:12px;background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.045);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.22);}
+.tile{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;border-radius:12px;text-align:center;overflow:hidden;
+  background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.02));
+  border:1px solid var(--tc,#8b98ad);
+  color:var(--tc,#8b98ad);
+  box-shadow:0 0 18px -6px var(--tc,#8b98ad), inset 0 0 20px -12px var(--tc,#8b98ad);
+  padding:3px 2px;
+}
+.tile::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 50% 0%,var(--tc,#8b98ad),transparent 70%);
+  opacity:.16;}
+.t-emoji{font-size:clamp(15px,4.6vw,23px);line-height:1.1;
+  filter:drop-shadow(0 0 6px var(--tc,#8b98ad));}
+.t-name{font-size:var(--fs,12px);font-weight:900;line-height:1.18;
+  word-break:break-all;letter-spacing:0;text-shadow:0 1px 4px rgba(0,0,0,.7);}
+.t-lv{font-size:9px;font-weight:900;opacity:.78;font-variant-numeric:tabular-nums;
+  letter-spacing:.04em;}
+.tile.spawn{animation:tilePop .2s cubic-bezier(.2,1.5,.5,1);}
+.tile.merge{animation:tileMerge .3s cubic-bezier(.2,1.4,.5,1);}
+@keyframes tilePop{from{transform:scale(.35);opacity:0;}to{transform:scale(1);opacity:1;}}
+@keyframes tileMerge{0%{transform:scale(1);}45%{transform:scale(1.16);filter:brightness(1.7);}100%{transform:scale(1);}}
+
+/* ── 提示 / 说明 ── */
+.hint{text-align:center;font-size:11px;color:var(--muted);line-height:1.8;margin:12px 0 6px;}
+.hint b{color:#c8d4ea;}
+.legend{margin-top:12px;border-radius:14px;padding:12px;
+  background:var(--panel);border:1px solid var(--line);}
+.legend h2{font-size:12px;font-weight:900;color:#9fc4ff;letter-spacing:.06em;margin:0 0 10px;}
+.legend-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;}
+.lg{display:flex;align-items:center;gap:5px;padding:6px 7px;border-radius:9px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);
+  font-size:10.5px;font-weight:900;min-width:0;}
+.lg .dot{width:9px;height:9px;border-radius:50%;flex:none;
+  background:var(--dc);box-shadow:0 0 8px var(--dc);}
+.lg .nm{color:var(--dc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lg .pt{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:9.5px;}
+footer{text-align:center;font-size:10px;color:#5a6580;letter-spacing:.1em;margin-top:16px;}
+
+/* ── 结算面板 ── */
+.overlay{position:fixed;inset:0;z-index:9999;display:none;
+  align-items:center;justify-content:center;padding:18px;
+  background:rgba(3,6,14,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);}
+.overlay.on{display:flex;animation:ovFade .22s ease-out;}
+@keyframes ovFade{from{opacity:0;}to{opacity:1;}}
+.ov-box{width:min(94vw,400px);border-radius:20px;overflow:hidden;
+  background:linear-gradient(165deg,#151f3c,#0a1024);
+  border:1px solid rgba(120,160,255,.35);
+  box-shadow:0 30px 90px -30px #000,0 0 50px -20px rgba(80,140,255,.35);
+  padding:22px 18px;text-align:center;animation:ovPop .3s cubic-bezier(.2,1.4,.5,1);}
+@keyframes ovPop{from{transform:scale(.86) translateY(12px);opacity:0;}to{transform:none;opacity:1;}}
+.ov-emoji{font-size:50px;line-height:1;margin-bottom:8px;
+  filter:drop-shadow(0 0 18px rgba(255,201,60,.65));}
+.ov-title{font-size:21px;font-weight:900;letter-spacing:.08em;margin-bottom:8px;}
+.ov-title.win{color:var(--gold);}
+.ov-title.lose{color:var(--bad);}
+.ov-desc{font-size:12.5px;color:#c8d4ea;line-height:1.9;margin-bottom:12px;}
+.ov-code{font-size:14px;font-weight:900;color:#ffe08a;line-height:1.8;
+  background:rgba(255,201,60,.08);border:1px dashed rgba(255,201,60,.45);
+  border-radius:12px;padding:11px 10px;margin-bottom:12px;}
+.ov-stat{font-size:11.5px;color:var(--muted);margin-bottom:14px;font-variant-numeric:tabular-nums;}
+.ov-btns{display:flex;gap:8px;flex-wrap:wrap;}
+.ov-btns .btn{min-width:100px;}
+
+/* ── toast ── */
+#toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%) translateY(14px);z-index:10000;
+  padding:10px 18px;border-radius:30px;font-size:12.5px;font-weight:900;
+  background:rgba(16,23,44,.96);border:1px solid var(--line);
+  box-shadow:0 12px 40px -16px #000;color:var(--ok);
+  opacity:0;pointer-events:none;transition:.22s;white-space:nowrap;max-width:92vw;}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+
+@media(max-width:360px){
+  .wrap{padding-left:9px;padding-right:9px;}
+  .board-shell{padding:7px;}
+  .board{gap:6px;}
+  .legend-grid{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));}
+}
+</style>
+</head>
+<body>
+<div class="bg-dots" id="bgDots" aria-hidden="true"></div>
+
+<main class="wrap">
+  <header>
+    <span class="brand-emoji">🐴</span>
+    <h1>沙杨马 2048</h1>
+    <div class="sub">沙杨马图鉴 · 稀有度合成 · SYM2048</div>
+  </header>
+
+  <div class="scorebar">
+    <div class="score-box"><div class="lb">本局得分</div><div class="vl" id="scoreV">0</div></div>
+    <div class="score-box best"><div class="lb">最高分</div><div class="vl" id="bestV">0</div></div>
+  </div>
+  <div class="newrec" id="newRec">✨ 新纪录！</div>
+
+  <div class="toolbar">
+    <button class="btn" id="newBtn">🔄 再来一局</button>
+    <button class="btn ghost" id="helpBtn">❔ 玩法</button>
+  </div>
+
+  <div class="board-shell">
+    <div class="board" id="board" role="grid" aria-label="4 乘 4 棋盘"></div>
+  </div>
+
+  <div class="hint">
+    <b>方向键 / WASD</b> 移动 · <b>手机滑屏</b> 滑动<br>
+    相同稀有度合成更高一档 · 一次移动每块只合一次<br>
+    目标：合成 <b>杨八分钱沙杨马</b>
+  </div>
+
+  <section class="legend">
+    <h2>🎴 稀有度梯队（11 档）</h2>
+    <div class="legend-grid" id="legend"></div>
+  </section>
+
+  <footer>SYM2048 · v1.0.0</footer>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="ov-box" id="ovBox"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ══════════════════════════════════════════════════════════════════
+   沙杨马 2048 · 核心逻辑
+   梯队：取 SYMRNG.html 的 RARITIES 前 10 档 + 最后一档「杨八分钱」
+   颜色照抄 RARITIES 的 color 字段
+   ══════════════════════════════════════════════════════════════════ */
+const TIERS = [
+  { id:'N',    name:'普通',     color:'#8b98ad' },
+  { id:'R',    name:'稀有',     color:'#3fa9ff' },
+  { id:'SR',   name:'史诗',     color:'#a45cff' },
+  { id:'SSR',  name:'传说',     color:'#ffb020' },
+  { id:'UR',   name:'神话',     color:'#ff3d6e' },
+  { id:'SYM',  name:'本源',     color:'#00ffc8' },
+  { id:'ASYM', name:'远古',     color:'#ff8a00' },
+  { id:'DSYM', name:'暗影',     color:'#8b3dff' },
+  { id:'HSYM', name:'天启',     color:'#ffe600' },
+  { id:'CSYM', name:'湮灭',     color:'#ff2d2d' },
+  { id:'8FQ',  name:'杨八分钱', color:'#c9c9d4' }
+];
+const MAX_LV = TIERS.length - 1;
+const BEST_KEY = 'sym2048_best';
+const REDEEM_CODE = 'LEVELCLEAR';
+
+const $ = s => document.querySelector(s);
+const boardEl = $('#board');
+const overlay = $('#overlay');
+const ovBox = $('#ovBox');
+
+/* ── 状态 ── */
+let board = new Array(16).fill(-1);   // -1 = 空，其余为 TIERS 下标
+let score = 0;
+let best = loadBest();
+let over = false;                     // 失败或通关面板打开时锁输入
+let wonShown = false;                 // 通关面板只弹一次
+let spawnIdx = -1;                    // 本帧新出现的格子（pop 动效）
+let mergeIdx = [];                    // 本帧合并出的格子（pulse 动效）
+let lastNewRec = false;
+
+function loadBest(){
+  try{
+    const v = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
+    return isFinite(v) && v > 0 ? v : 0;
+  }catch(e){ return 0; }
+}
+function saveBest(){
+  try{ localStorage.setItem(BEST_KEY, String(best)); }catch(e){}
+}
+
+/* ── 音效（简版 WebAudio，照沙杨马系列 beep 思路）── */
+let audioCtx = null;
+function beep(freq, dur, wave, vol){
+  try{
+    if(!audioCtx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      audioCtx = new AC();
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = wave || 'sine';
+    o.frequency.value = freq || 660;
+    g.gain.setValueAtTime(vol || .05, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + (dur || .12));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (dur || .12));
+  }catch(e){}
+}
+function unlockAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){}
+  }
+}
+
+/* ── toast ── */
+let toastTimer = null;
+function toast(msg, color){
+  const t = $('#toast');
+  if(!t) return;
+  t.textContent = msg;
+  t.style.color = color || '#8ff0c4';
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1800);
+}
+
+/* ── 背景星点 ── */
+(function initDots(){
+  const box = $('#bgDots');
+  if(!box) return;
+  let h = '';
+  for(let i = 0; i < 42; i++){
+    const x = (Math.random() * 100).toFixed(2);
+    const y = (95 + Math.random() * 30).toFixed(2);
+    const d = (9 + Math.random() * 16).toFixed(2);
+    const delay = (Math.random() * 18).toFixed(2);
+    const sz = (2 + Math.random() * 2.5).toFixed(1);
+    h += '<i style="left:' + x + '%;top:' + y + '%;width:' + sz + 'px;height:' + sz +
+      'px;animation-duration:' + d + 's;animation-delay:-' + delay + 's"></i>';
+  }
+  box.innerHTML = h;
+})();
+
+/* ── 图例 ── */
+(function initLegend(){
+  const el = $('#legend');
+  if(!el) return;
+  let h = '';
+  for(let i = 0; i < TIERS.length; i++){
+    const t = TIERS[i];
+    h += '<div class="lg" style="--dc:' + t.color + '">' +
+      '<span class="dot"></span><span class="nm">' + t.name + '</span>' +
+      '<span class="pt">' + tierScore(i) + '</span></div>';
+  }
+  el.innerHTML = h;
+})();
+
+function tierScore(lv){ return Math.pow(2, lv + 1); }
+function tileLabel(lv){ return TIERS[lv].name + '沙杨马'; }
+
+/* ── 渲染 ── */
+function render(){
+  let h = '';
+  for(let i = 0; i < 16; i++){
+    const lv = board[i];
+    if(lv < 0){
+      h += '<div class="cell"></div>';
+      continue;
+    }
+    const t = TIERS[lv];
+    const name = tileLabel(lv);
+    /* 长名字自动缩字号，保证手机竖屏 4×4 里看得清且不溢出 */
+    const fs = name.length >= 8 ? '9.5px' : name.length >= 7 ? '10px' :
+               name.length >= 6 ? '11.5px' : '13px';
+    let cls = 'tile';
+    if(i === spawnIdx) cls += ' spawn';
+    if(mergeIdx.indexOf(i) >= 0) cls += ' merge';
+    h += '<div class="' + cls + '" style="--tc:' + t.color + ';--fs:' + fs + '"' +
+      ' title="' + name + ' · ' + tierScore(lv) + ' 分">' +
+      '<div class="t-emoji">🐴</div>' +
+      '<div class="t-name">' + name + '</div>' +
+      '<div class="t-lv">' + tierScore(lv) + '</div>' +
+    '</div>';
+  }
+  boardEl.innerHTML = h;
+  spawnIdx = -1;
+  mergeIdx = [];
+  const sv = $('#scoreV'), bv = $('#bestV');
+  if(sv) sv.textContent = String(score);
+  if(bv) bv.textContent = String(best);
+  const rec = $('#newRec');
+  if(rec) rec.classList.toggle('on', lastNewRec);
+}
+
+function bumpScore(){
+  const sv = $('#scoreV');
+  if(!sv) return;
+  sv.classList.remove('bump');
+  void sv.offsetWidth;
+  sv.classList.add('bump');
+}
+
+/* ── 生成新块：90% 普通 / 10% 稀有 ── */
+function spawn(){
+  const empty = [];
+  for(let i = 0; i < 16; i++) if(board[i] < 0) empty.push(i);
+  if(!empty.length) return -1;
+  const at = empty[Math.floor(Math.random() * empty.length)];
+  board[at] = Math.random() < 0.9 ? 0 : 1;
+  spawnIdx = at;
+  return at;
+}
+
+/* ── 2048 合并：一次移动每块只合一次 ── */
+function collapse(seq){
+  const out = [], merged = [], mergedAt = [];
+  let i = 0;
+  while(i < seq.length){
+    if(i + 1 < seq.length && seq[i] === seq[i + 1] && seq[i] < MAX_LV){
+      const lv = seq[i] + 1;
+      merged.push(lv);
+      mergedAt.push(out.length);   // 合并产物在 out 内的位置
+      out.push(lv);
+      i += 2;
+    }else{
+      out.push(seq[i]);
+      i++;
+    }
+  }
+  while(out.length < 4) out.push(-1);
+  return { out: out, merged: merged, mergedAt: mergedAt };
+}
+
+const LINES = {
+  left:  [0,1,2,3].map(r => [r*4+0, r*4+1, r*4+2, r*4+3]),
+  right: [0,1,2,3].map(r => [r*4+3, r*4+2, r*4+1, r*4+0]),
+  up:    [0,1,2,3].map(c => [c, c+4, c+8, c+12]),
+  down:  [0,1,2,3].map(c => [c+12, c+8, c+4, c])
+};
+function move(dir){
+  if(over) return;
+  const lines = LINES[dir];
+  if(!lines) return;
+  const next = board.slice();
+  const mergedLevels = [];
+  const mergedAt = [];
+  for(let k = 0; k < 4; k++){
+    const idx = lines[k];
+    const seq = [];
+    for(let j = 0; j < 4; j++) if(next[idx[j]] >= 0) seq.push(next[idx[j]]);
+    const r = collapse(seq);
+    for(let j = 0; j < 4; j++) next[idx[j]] = r.out[j];
+    for(let m = 0; m < r.merged.length; m++){
+      mergedLevels.push(r.merged[m]);
+      mergedAt.push(idx[r.mergedAt[m]]);
+    }
+  }
+  let changed = false;
+  for(let i = 0; i < 16; i++) if(board[i] !== next[i]){ changed = true; break; }
+  if(!changed) return;
+
+  board = next;
+  mergeIdx = mergedAt.slice();
+  let gain = 0;
+  for(let m = 0; m < mergedLevels.length; m++) gain += tierScore(mergedLevels[m]);
+  if(gain > 0){
+    score += gain;
+    bumpScore();
+    if(score > best){
+      best = score;
+      lastNewRec = true;
+      saveBest();
+    }
+    beep(760 + Math.min(4, mergedLevels.length) * 90, .13, 'sine', .05);
+    setTimeout(() => beep(1120, .16, 'sine', .045), 90);
+  }else{
+    beep(420, .07, 'sine', .028);
+  }
+
+  spawn();
+  render();
+
+  /* 通关：合并出最后一档「杨八分钱沙杨马」 */
+  if(!wonShown && mergedLevels.indexOf(MAX_LV) >= 0){
+    wonShown = true;
+    showWin();
+    return;
+  }
+  if(isDead()) showLose();
+}
+
+/* ── 失败判定：满且无相邻可合并 ── */
+function isDead(){
+  for(let i = 0; i < 16; i++) if(board[i] < 0) return false;
+  for(let r = 0; r < 4; r++){
+    for(let c = 0; c < 4; c++){
+      const i = r * 4 + c;
+      if(c < 3 && board[i] === board[i + 1]) return false;
+      if(r < 3 && board[i] === board[i + 4]) return false;
+    }
+  }
+  return true;
+}
+
+/* ── 结算面板 ── */
+function showOverlay(html){
+  ovBox.innerHTML = html;
+  overlay.classList.add('on');
+}
+function closeOverlay(){
+  overlay.classList.remove('on');
+  over = false;
+}
+function statLine(){
+  return '本局得分 ' + score + ' · 最高分 ' + best;
+}
+function showWin(){
+  over = true;
+  beep(880, .18, 'sine', .06);
+  setTimeout(() => beep(1320, .24, 'sine', .055), 150);
+  setTimeout(() => beep(1760, .34, 'sine', .05), 320);
+  showOverlay(
+    '<div class="ov-emoji">🏆</div>' +
+    '<div class="ov-title win">通关！杨八分钱沙杨马</div>' +
+    '<div class="ov-desc">你合成了图鉴最后一档 🐴 杨八分钱沙杨马</div>' +
+    '<div class="ov-code">请前往沙杨马RNG，输入兑换码“LEVELCLEAR”</div>' +
+    '<div class="ov-stat">' + statLine() + '</div>' +
+    '<div class="ov-btns">' +
+      '<button class="btn gold" id="copyBtn">📋 复制兑换码</button>' +
+      '<button class="btn" id="againBtn">🔄 再来一局</button>' +
+      '<button class="btn ghost" id="continueBtn">⏭ 继续挑战</button>' +
+    '</div>'
+  );
+  const cp = $('#copyBtn');
+  if(cp) cp.addEventListener('click', () => copyCode());
+  const ag = $('#againBtn');
+  if(ag) ag.addEventListener('click', () => { closeOverlay(); reset(); });
+  const ct = $('#continueBtn');
+  if(ct) ct.addEventListener('click', () => { closeOverlay(); if(isDead()) showLose(); });
+}
+function showLose(){
+  over = true;
+  beep(220, .22, 'square', .045);
+  showOverlay(
+    '<div class="ov-emoji">💀</div>' +
+    '<div class="ov-title lose">棋盘已满</div>' +
+    '<div class="ov-desc">没有可合并的稀有度了，这局到此为止。</div>' +
+    '<div class="ov-stat">' + statLine() + '</div>' +
+    '<div class="ov-btns"><button class="btn" id="againBtn">🔄 再来一局</button></div>'
+  );
+  const ag = $('#againBtn');
+  if(ag) ag.addEventListener('click', () => { closeOverlay(); reset(); });
+}
+function showHelp(){
+  showOverlay(
+    '<div class="ov-emoji">🎴</div>' +
+    '<div class="ov-title win">玩法说明</div>' +
+    '<div class="ov-desc" style="text-align:left">' +
+      '· 4×4 棋盘，方向键 / WASD / 手机滑屏移动<br>' +
+      '· 两块相同稀有度合成更高一档，一次移动每块只合一次<br>' +
+      '· 每次有效移动后随机出现 1 块：90% 普通、10% 稀有<br>' +
+      '· 合并得分 = 2^档位（普通 2 分 … 杨八分钱 2048 分）<br>' +
+      '· 合成「杨八分钱沙杨马」即通关，可领兑换码<br>' +
+      '· 棋盘满且无可合并即失败' +
+    '</div>' +
+    '<div class="ov-btns"><button class="btn" id="helpClose">知道了</button></div>'
+  );
+  const hc = $('#helpClose');
+  if(hc) hc.addEventListener('click', () => closeOverlay());
+}
+
+/* ── 复制兑换码（带降级）── */
+function copyCode(){
+  const done = () => toast('✅ 已复制兑换码 LEVELCLEAR', '#ffd86b');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(REDEEM_CODE).then(done, () => fallbackCopy(done));
+  }else{
+    fallbackCopy(done);
+  }
+  beep(1100, .12, 'sine', .05);
+}
+function fallbackCopy(done){
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = REDEEM_CODE;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    done();
+  }catch(e){ toast('❌ 复制失败，请手动输入 LEVELCLEAR', '#ff8a8a'); }
+}
+
+/* ── 开局 / 重来 ── */
+function reset(){
+  board = new Array(16).fill(-1);
+  score = 0;
+  over = false;
+  wonShown = false;
+  lastNewRec = false;
+  spawnIdx = -1;
+  mergeIdx = [];
+  spawn();
+  spawn();
+  render();
+  beep(660, .1, 'sine', .04);
+}
+
+/* ── 键盘 ── */
+const KEYMAP = {
+  ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down',
+  a:'left', d:'right', w:'up', s:'down',
+  A:'left', D:'right', W:'up', S:'down'
+};
+document.addEventListener('keydown', function(e){
+  if(overlay.classList.contains('on')){
+    if(e.key === 'Escape') closeOverlay();
+    return;
+  }
+  const dir = KEYMAP[e.key];
+  if(!dir) return;
+  e.preventDefault();
+  unlockAudio();
+  move(dir);
+});
+
+/* ── 触屏滑屏 ── */
+let touchStart = null;
+boardEl.addEventListener('touchstart', function(e){
+  unlockAudio();
+  if(!e.touches || !e.touches.length) return;
+  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive:true });
+boardEl.addEventListener('touchmove', function(e){
+  if(e.cancelable) e.preventDefault();       // 棋盘内不滚动页面
+}, { passive:false });
+boardEl.addEventListener('touchend', function(e){
+  if(e.cancelable) e.preventDefault();
+  if(!touchStart || !e.changedTouches || !e.changedTouches.length) return;
+  const dx = e.changedTouches[0].clientX - touchStart.x;
+  const dy = e.changedTouches[0].clientY - touchStart.y;
+  touchStart = null;
+  if(Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  if(Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+  else move(dy > 0 ? 'down' : 'up');
+}, { passive:false });
+boardEl.addEventListener('touchcancel', function(e){ touchStart = null; }, { passive:true });
+
+/* ── 按钮 ── */
+$('#newBtn').addEventListener('click', function(){ unlockAudio(); reset(); });
+$('#helpBtn').addEventListener('click', function(){ unlockAudio(); showHelp(); });
+overlay.addEventListener('click', function(e){
+  if(e.target === overlay && !$('#copyBtn')) closeOverlay();
+});
+
+/* ── 对外暴露少量调试入口（不影响玩法）── */
+window.sym2048 = {
+  move: move,
+  reset: reset,
+  get board(){ return board.slice(); },
+  set board(v){ board = v.slice(0, 16); render(); },
+  get score(){ return score; },
+  get best(){ return best; },
+  TIERS: TIERS
+};
+
+reset();
+</script>
+</body>
+</html>
