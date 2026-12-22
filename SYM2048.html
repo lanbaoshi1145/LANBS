@@ -7,7 +7,7 @@
 <title>沙杨马 2048 · SYM2048</title>
 <style>
 /* ══════════════════════════════════════════════════════════════════
-   沙杨马 2048 · SYM2048 · v1.0.0
+   沙杨马 2048 · SYM2048 · v1.1.1
    视觉沿用沙杨马RNG 系列：深蓝紫渐变 + 光晕 + 霓虹发光 + 圆角卡片
    稀有度名称与颜色照抄 SYMRNG.html 的 RARITIES
    ══════════════════════════════════════════════════════════════════ */
@@ -77,6 +77,35 @@ h1{font-size:clamp(22px,7vw,30px);font-weight:900;letter-spacing:.06em;margin:0 
 .newrec{font-size:10.5px;font-weight:900;color:var(--gold);min-height:14px;text-align:center;
   margin:-4px 0 8px;opacity:0;transition:opacity .25s;}
 .newrec.on{opacity:1;}
+
+/* ── 积分 / 抽奖栏 ── */
+.metabar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+  min-height:34px;margin:-4px 0 10px;padding:7px 10px;border-radius:12px;
+  background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:900;}
+.mb-lock{color:var(--muted);letter-spacing:.02em;}
+.mb-lock b{color:var(--gem);font-variant-numeric:tabular-nums;}
+.mb-point{color:var(--gold);font-variant-numeric:tabular-nums;}
+.mb-point b{font-size:17px;}
+.metabar .btn{flex:none;padding:8px 13px;font-size:11.5px;}
+
+/* ── 局内一次性技能栏 ── */
+.skillbar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px;}
+.sk-btn{padding:7px 9px;border-radius:11px;cursor:pointer;font-family:inherit;
+  font-size:11px;font-weight:900;color:#c8d4ea;
+  background:rgba(255,255,255,.06);border:1px solid rgba(120,160,255,.3);
+  box-shadow:0 0 14px -8px rgba(120,160,255,.8);transition:.14s;}
+.sk-btn i{font-style:normal;color:var(--gold);font-variant-numeric:tabular-nums;
+  margin-left:3px;font-size:11.5px;}
+.sk-btn:hover{filter:brightness(1.25);}
+.sk-btn:active{transform:scale(.94);}
+.sk-btn.armed{color:#fff;border-color:#ffd86b;
+  background:linear-gradient(180deg,rgba(255,201,60,.3),rgba(255,201,60,.1));
+  box-shadow:0 0 18px -4px rgba(255,201,60,.8);}
+.sk-tip{width:100%;text-align:center;font-size:10.5px;font-weight:900;
+  color:#ffd86b;letter-spacing:.02em;}
+.board-shell.targeting{border-color:rgba(255,201,60,.75);
+  box-shadow:0 30px 80px -40px #000,0 0 50px -18px rgba(255,201,60,.7),inset 0 1px 0 rgba(255,255,255,.06);}
+.board-shell.targeting .tile{cursor:crosshair;}
 
 /* ── 工具条 ── */
 .toolbar{display:flex;gap:8px;margin-bottom:12px;}
@@ -198,6 +227,8 @@ footer{text-align:center;font-size:10px;color:#5a6580;letter-spacing:.1em;margin
     <div class="score-box best"><div class="lb">最高分</div><div class="vl" id="bestV">0</div></div>
   </div>
   <div class="newrec" id="newRec">✨ 新纪录！</div>
+  <div class="metabar" id="metaBar"></div>
+  <div class="skillbar" id="skillBar"></div>
 
   <div class="toolbar">
     <button class="btn" id="newBtn">🔄 再来一局</button>
@@ -219,7 +250,7 @@ footer{text-align:center;font-size:10px;color:#5a6580;letter-spacing:.1em;margin
     <div class="legend-grid" id="legend"></div>
   </section>
 
-  <footer>SYM2048 · v1.0.0</footer>
+  <footer>SYM2048 · v1.1.1</footer>
 </main>
 
 <div class="overlay" id="overlay">
@@ -249,7 +280,23 @@ const TIERS = [
 ];
 const MAX_LV = TIERS.length - 1;
 const BEST_KEY = 'sym2048_best';
+const META_KEY = 'sym2048_meta';
 const REDEEM_CODE = 'LEVELCLEAR';
+const UNLOCK_AT = 2500;
+const GACHA_COST = 100;
+
+/* ── 一次性技能池（抽奖获得，用一次消耗 1 个）── */
+const SKILLS = [
+  { id:'undo',    emoji:'⏪', name:'时光倒流',   desc:'撤销上一步：棋盘与得分一起回到上一步' },
+  { id:'remove',  emoji:'🗑️', name:'湮灭一指',   desc:'点任意 1 个方块，把它清掉' },
+  { id:'upgrade', emoji:'⬆️', name:'命运升阶',   desc:'点任意方块升 1 档；升到「杨八分钱」直接判通关' },
+  { id:'shuffle', emoji:'🔀', name:'乾坤大挪移', desc:'把棋盘上所有方块的位置随机打乱（数值不变）' },
+  { id:'clean',   emoji:'🧹', name:'净化',       desc:'清掉棋盘上所有「普通」档方块' }
+];
+function skillById(id){
+  for(let i = 0; i < SKILLS.length; i++) if(SKILLS[i].id === id) return SKILLS[i];
+  return null;
+}
 
 const $ = s => document.querySelector(s);
 const boardEl = $('#board');
@@ -265,6 +312,31 @@ let wonShown = false;                 // 通关面板只弹一次
 let spawnIdx = -1;                    // 本帧新出现的格子（pop 动效）
 let mergeIdx = [];                    // 本帧合并出的格子（pulse 动效）
 let lastNewRec = false;
+let meta = loadMeta();              // sym2048_meta：积分 / 解锁 / 技能包
+let settled = false;                // 本局是否已结算积分（每局只一次）
+let lastSettleGain = 0;             // 本局获得积分（结算面板显示）
+let prevSnap = null;                // 上一步快照（棋盘 + 得分），供时光倒流
+let pendingSkill = null;            // 目标型技能待选目标
+
+function loadMeta(){
+  const def = { points: 0, unlocked: false, bag: {} };
+  try{
+    const raw = localStorage.getItem('sym2048_meta');
+    if(!raw) return def;
+    const d = JSON.parse(raw);
+    if(!d || typeof d !== 'object') return def;
+    const pts = Math.floor(+d.points);
+    return {
+      points: (isFinite(pts) && pts > 0) ? pts : 0,
+      unlocked: !!d.unlocked,
+      bag: (d.bag && typeof d.bag === 'object' && !Array.isArray(d.bag)) ? d.bag : {}
+    };
+  }catch(e){ return def; }
+}
+function saveMeta(){
+  try{ localStorage.setItem('sym2048_meta', JSON.stringify(meta)); }catch(e){}
+}
+function bagCount(id){ return Math.max(0, Math.floor(+(meta.bag[id] || 0))); }
 
 function loadBest(){
   try{
@@ -344,6 +416,183 @@ function toast(msg, color){
   el.innerHTML = h;
 })();
 
+/* ── 积分系统 / 解锁 ── */
+function checkUnlock(){
+  if(meta.unlocked || best < UNLOCK_AT) return false;
+  meta.unlocked = true;
+  saveMeta();
+  renderMeta();
+  toast('🎉 最高分达到 2500 · 已解锁积分系统与抽奖！', '#ffd86b');
+  beep(1200, .22, 'sine', .06);
+  setTimeout(() => beep(1600, .28, 'sine', .05), 160);
+  return true;
+}
+function renderMeta(){
+  const el = $('#metaBar');
+  if(!el) return;
+  if(!meta.unlocked){
+    el.innerHTML = '<span class="mb-lock">🔒 最高分 <b>' + best + '</b> / ' + UNLOCK_AT +
+      ' · 解锁积分与抽奖</span>';
+  }else{
+    el.innerHTML = '<span class="mb-point">⭐ 积分：<b>' + meta.points + '</b></span>' +
+      '<button class="btn gold" id="gachaBtn">🎰 抽奖（100 积分）</button>';
+  }
+}
+/* 每局只结算一次：本局获得积分 = floor(本局得分 / 15)；未解锁不给 */
+function settleOnce(){
+  if(settled) return lastSettleGain;
+  settled = true;
+  lastSettleGain = 0;
+  if(!meta.unlocked) return 0;
+  lastSettleGain = Math.floor(score / 15);
+  if(lastSettleGain > 0){
+    meta.points += lastSettleGain;
+    saveMeta();
+    renderMeta();
+  }
+  return lastSettleGain;
+}
+
+/* ── 抽奖 ── */
+function gacha(){
+  if(!meta.unlocked){ toast('🔒 最高分达到 2500 后解锁抽奖', '#ff8a8a'); return; }
+  if(meta.points < GACHA_COST){
+    toast('⭐ 积分不足（需要 ' + GACHA_COST + '）', '#ff8a8a');
+    beep(220, .12, 'square', .04);
+    return;
+  }
+  meta.points -= GACHA_COST;
+  const sk = SKILLS[Math.floor(Math.random() * SKILLS.length)];
+  meta.bag[sk.id] = bagCount(sk.id) + 1;
+  saveMeta();
+  renderMeta();
+  renderSkillBar();
+  beep(980, .14, 'sine', .05);
+  setTimeout(() => beep(1400, .2, 'sine', .05), 130);
+  showGachaResult(sk);
+}
+function showGachaResult(sk){
+  showOverlay(
+    '<div class="ov-emoji">🎰</div>' +
+    '<div class="ov-title win">抽到了 ' + sk.emoji + ' ' + sk.name + '</div>' +
+    '<div class="ov-desc">' + sk.desc + '</div>' +
+    '<div class="ov-stat">消耗 ⭐' + GACHA_COST + ' · 剩余 ⭐' + meta.points +
+      ' · 背包持有 ' + bagCount(sk.id) + ' 个</div>' +
+    '<div class="ov-btns">' +
+      '<button class="btn gold" id="gachaAgain">🎰 再抽一次</button>' +
+      '<button class="btn" id="gachaOk">知道了</button>' +
+    '</div>'
+  );
+  const ga = $('#gachaAgain');
+  if(ga) ga.addEventListener('click', () => gacha());
+  const ok = $('#gachaOk');
+  if(ok) ok.addEventListener('click', () => closeOverlay());
+}
+
+/* ── 局内一次性技能 ── */
+function renderSkillBar(){
+  const el = $('#skillBar');
+  if(!el) return;
+  let h = '';
+  for(let i = 0; i < SKILLS.length; i++){
+    const sk = SKILLS[i], n = bagCount(sk.id);
+    if(n <= 0) continue;     // 用完按钮消失
+    h += '<button class="sk-btn' + (pendingSkill === sk.id ? ' armed' : '') +
+      '" data-sk="' + sk.id + '" title="' + sk.desc + '">' +
+      sk.emoji + ' ' + sk.name + ' <i>×' + n + '</i></button>';
+  }
+  if(pendingSkill) h += '<div class="sk-tip">🎯 点击一个方块作为目标（再点一次技能可取消）</div>';
+  el.innerHTML = h;
+  const shell = document.querySelector('.board-shell');
+  if(shell) shell.classList.toggle('targeting', !!pendingSkill);
+}
+function consumeSkill(id){
+  meta.bag[id] = bagCount(id) - 1;
+  if(meta.bag[id] <= 0) delete meta.bag[id];
+  saveMeta();
+  renderSkillBar();
+  beep(880, .12, 'sine', .05);
+}
+function useSkill(id){
+  if(over || overlay.classList.contains('on')) return;   // 只能在游戏进行中用
+  if(bagCount(id) <= 0 || !skillById(id)) return;
+  if(pendingSkill === id){                               // 再点一次取消
+    pendingSkill = null;
+    renderSkillBar();
+    return;
+  }
+  if(id === 'remove' || id === 'upgrade'){
+    pendingSkill = id;
+    renderSkillBar();
+    toast('🎯 请点击一个方块', '#9fc4ff');
+    return;
+  }
+  let ok = false;
+  if(id === 'undo') ok = doUndo();
+  else if(id === 'shuffle') ok = doShuffle();
+  else if(id === 'clean') ok = doClean();
+  if(!ok){ toast('❌ 当前无法使用该技能', '#ff8a8a'); return; }
+  consumeSkill(id);
+  afterSkillChange();
+}
+function onTileTarget(i){
+  const id = pendingSkill;
+  if(!id || i < 0 || i >= 16 || board[i] < 0) return false;
+  let hitTop = false;
+  if(id === 'remove'){
+    board[i] = -1;
+  }else if(id === 'upgrade'){
+    if(board[i] >= MAX_LV){
+      toast('❌ 已是最高档，不可升阶', '#ff8a8a');
+      return true;
+    }
+    board[i] = board[i] + 1;
+    hitTop = (board[i] === MAX_LV);
+  }else return false;
+  pendingSkill = null;
+  consumeSkill(id);
+  if(hitTop){                                  // 命运升阶出杨八分钱 → 走原通关逻辑
+    wonShown = true;
+    spawnIdx = -1; mergeIdx = [];
+    render();
+    showWin();
+    return true;
+  }
+  afterSkillChange();
+  return true;
+}
+function afterSkillChange(){
+  spawnIdx = -1;
+  mergeIdx = [];
+  render();
+  if(isDead()) showLose();
+}
+function doUndo(){
+  if(!prevSnap){ toast('⏪ 还没有上一步', '#ff8a8a'); return false; }
+  board = prevSnap.board.slice();
+  score = prevSnap.score;
+  prevSnap = null;
+  return true;
+}
+function doShuffle(){
+  const slots = [], vals = [];
+  for(let i = 0; i < 16; i++) if(board[i] >= 0){ slots.push(i); vals.push(board[i]); }
+  if(!vals.length){ toast('❌ 棋盘为空', '#ff8a8a'); return false; }
+  for(let i = vals.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = vals[i]; vals[i] = vals[j]; vals[j] = t;
+  }
+  board = new Array(16).fill(-1);
+  for(let k = 0; k < slots.length; k++) board[slots[k]] = vals[k];
+  return true;
+}
+function doClean(){
+  let n = 0;
+  for(let i = 0; i < 16; i++) if(board[i] === 0){ board[i] = -1; n++; }
+  if(!n){ toast('❌ 棋盘上没有「普通」方块', '#ff8a8a'); return false; }
+  return true;
+}
+
 function tierScore(lv){ return Math.pow(2, lv + 1); }
 function tileLabel(lv){ return TIERS[lv].name + '沙杨马'; }
 
@@ -379,6 +628,8 @@ function render(){
   if(bv) bv.textContent = String(best);
   const rec = $('#newRec');
   if(rec) rec.classList.toggle('on', lastNewRec);
+  renderMeta();
+  renderSkillBar();
 }
 
 function bumpScore(){
@@ -448,6 +699,8 @@ function move(dir){
   for(let i = 0; i < 16; i++) if(board[i] !== next[i]){ changed = true; break; }
   if(!changed) return;
 
+  /* 每次成功移动前存一份上一步快照（棋盘 + 得分），供「时光倒流」 */
+  prevSnap = { board: board.slice(), score: score };
   board = next;
   mergeIdx = mergedAt.slice();
   let gain = 0;
@@ -460,6 +713,7 @@ function move(dir){
       lastNewRec = true;
       saveBest();
     }
+    checkUnlock();
     beep(760 + Math.min(4, mergedLevels.length) * 90, .13, 'sine', .05);
     setTimeout(() => beep(1120, .16, 'sine', .045), 90);
   }else{
@@ -501,10 +755,13 @@ function closeOverlay(){
   over = false;
 }
 function statLine(){
-  return '本局得分 ' + score + ' · 最高分 ' + best;
+  let s = '本局得分 ' + score + ' · 最高分 ' + best;
+  if(meta.unlocked) s += '<br>本局获得 ⭐+' + lastSettleGain + ' · 当前累计 ⭐' + meta.points;
+  return s;
 }
 function showWin(){
   over = true;
+  settleOnce();
   beep(880, .18, 'sine', .06);
   setTimeout(() => beep(1320, .24, 'sine', .055), 150);
   setTimeout(() => beep(1760, .34, 'sine', .05), 320);
@@ -529,16 +786,44 @@ function showWin(){
 }
 function showLose(){
   over = true;
+  settleOnce();
   beep(220, .22, 'square', .045);
   showOverlay(
     '<div class="ov-emoji">💀</div>' +
     '<div class="ov-title lose">棋盘已满</div>' +
     '<div class="ov-desc">没有可合并的稀有度了，这局到此为止。</div>' +
     '<div class="ov-stat">' + statLine() + '</div>' +
-    '<div class="ov-btns"><button class="btn" id="againBtn">🔄 再来一局</button></div>'
+    '<div class="ov-btns">' +
+      '<button class="btn" id="againBtn">🔄 再来一局</button>' +
+      (bagCount('undo') > 0
+        ? '<button class="btn ghost" id="loseUndoBtn">⏪ 时光倒流 · 回到上一步（剩 ' + bagCount('undo') + '）</button>'
+        : '') +
+    '</div>'
   );
   const ag = $('#againBtn');
   if(ag) ag.addEventListener('click', () => { closeOverlay(); reset(); });
+  const lu = $('#loseUndoBtn');
+  if(lu) lu.addEventListener('click', () => undoFromLose());
+}
+
+/* 失败界面的「时光倒流」：单独处理，绕开 useSkill 的 over / overlay 拦截 */
+function undoFromLose(){
+  if(bagCount('undo') <= 0) return;
+  if(!prevSnap){
+    toast('⏪ 没有上一步', '#ff8a8a');
+    return;
+  }
+  board = prevSnap.board.slice();
+  score = prevSnap.score;
+  prevSnap = null;
+  pendingSkill = null;
+  spawnIdx = -1;
+  mergeIdx = [];
+  closeOverlay();               // over 恢复 false，之后可继续玩
+  consumeSkill('undo');         // 消耗 1 个时光倒流
+  render();                     // 重渲染棋盘 / 分数 / 技能栏
+  toast('⏪ 时光倒流 · 回到上一步', '#8ff0c4');
+  beep(760, .14, 'sine', .05);
 }
 function showHelp(){
   showOverlay(
@@ -550,7 +835,12 @@ function showHelp(){
       '· 每次有效移动后随机出现 1 块：90% 普通、10% 稀有<br>' +
       '· 合并得分 = 2^档位（普通 2 分 … 杨八分钱 2048 分）<br>' +
       '· 合成「杨八分钱沙杨马」即通关，可领兑换码<br>' +
-      '· 棋盘满且无可合并即失败' +
+      '· 棋盘满且无可合并即失败<br>' +
+      '· 最高分达到 2500 → 永久解锁<b>积分系统</b>与<b>抽奖</b><br>' +
+      '· 每局结算给积分 = 本局得分 ÷ 15（向下取整，每局只结算一次）<br>' +
+      '· 100 积分<b>抽奖</b>一次，随机获得一个一次性技能（可叠加数量）<br>' +
+      '· 技能：时光倒流 / 湮灭一指 / 命运升阶 / 乾坤大挪移 / 净化，局内点用，用一次消耗 1 个<br>' +
+      '· 失败结算界面若有「时光倒流」，可直接点用，回到上一步继续' +
     '</div>' +
     '<div class="ov-btns"><button class="btn" id="helpClose">知道了</button></div>'
   );
@@ -589,6 +879,10 @@ function reset(){
   over = false;
   wonShown = false;
   lastNewRec = false;
+  settled = false;
+  lastSettleGain = 0;
+  prevSnap = null;
+  pendingSkill = null;
   spawnIdx = -1;
   mergeIdx = [];
   spawn();
@@ -627,6 +921,7 @@ boardEl.addEventListener('touchmove', function(e){
 }, { passive:false });
 boardEl.addEventListener('touchend', function(e){
   if(e.cancelable) e.preventDefault();
+  if(overlay.classList.contains('on')){ touchStart = null; return; }
   if(!touchStart || !e.changedTouches || !e.changedTouches.length) return;
   const dx = e.changedTouches[0].clientX - touchStart.x;
   const dy = e.changedTouches[0].clientY - touchStart.y;
@@ -637,7 +932,23 @@ boardEl.addEventListener('touchend', function(e){
 }, { passive:false });
 boardEl.addEventListener('touchcancel', function(e){ touchStart = null; }, { passive:true });
 
+/* ── 棋盘点选（目标型技能）── */
+boardEl.addEventListener('click', function(e){
+  if(over || overlay.classList.contains('on') || !pendingSkill) return;
+  const t = e.target.closest('.tile');
+  if(!t) return;
+  const i = Array.prototype.indexOf.call(boardEl.children, t);
+  if(i < 0 || i >= 16) return;
+  onTileTarget(i);
+});
+
 /* ── 按钮 ── */
+document.addEventListener('click', function(e){
+  const g = e.target.closest('#gachaBtn');
+  if(g){ unlockAudio(); gacha(); return; }
+  const sk = e.target.closest('[data-sk]');
+  if(sk){ unlockAudio(); useSkill(sk.dataset.sk); return; }
+});
 $('#newBtn').addEventListener('click', function(){ unlockAudio(); reset(); });
 $('#helpBtn').addEventListener('click', function(){ unlockAudio(); showHelp(); });
 overlay.addEventListener('click', function(e){
@@ -652,9 +963,15 @@ window.sym2048 = {
   set board(v){ board = v.slice(0, 16); render(); },
   get score(){ return score; },
   get best(){ return best; },
+  get meta(){ return meta; },
+  gacha: gacha,
+  useSkill: useSkill,
+  get pendingSkill(){ return pendingSkill; },
+  SKILLS: SKILLS,
   TIERS: TIERS
 };
 
+checkUnlock();
 reset();
 </script>
 </body>
